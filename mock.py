@@ -4,11 +4,11 @@ import local_ai
 
 RULES=[
  ('SQL',r'\bsql\b|数据库|取数|查询|mysql|hive|数仓','S38','多表关联后金额翻倍，你会用哪两条查询定位原因？'),
- ('实验设计',r'实验|a[ /]?b\s*test|显著性|因果|随机分流','S72','点击率提高但次留下降，怎样决定是否全量上线？'),
- ('用户增长',r'增长|留存|流失|growth|用户运营|拉新','S47','新用户增长但留存下滑，怎样检验渠道结构的影响？'),
- ('业务分析',r'经营|策略|商业分析|成本|利润|business analy|定价|市场','C5','大促后销量上升但利润下滑，你会先分解哪三项？'),
- ('指标体系',r'指标|报表|看板|dashboard|tableau|power\s*bi|可视化','C1','业务经理说看板里的成交额与财务不一致，怎么核对？'),
- ('数据分析',r'数据分析|python|excel|pandas|data analy|统计','S51','发现重复记录和缺失值时，如何决定保留哪些记录？')]
+ ('实验设计',r'实验|experiment|a[ /]?b\s*test|显著性|因果|随机分流','S72','点击率提高但次留下降，怎样决定是否全量上线？'),
+ ('用户增长',r'增长|留存|流失|growth|retention|churn|用户运营|拉新','S47','新用户增长但留存下滑，怎样检验渠道结构的影响？'),
+ ('业务分析',r'经营|策略|商业分析|成本|利润|business analy|profit|pricing|market|定价|市场','C5','大促后销量上升但利润下滑，你会先分解哪三项？'),
+ ('指标体系',r'指标|报表|看板|dashboard|metrics?|tableau|power\s*bi|可视化','C1','业务经理说看板里的成交额与财务不一致，怎么核对？'),
+ ('数据分析',r'数据分析|python|excel|pandas|data analy|statistics|统计','S51','发现重复记录和缺失值时，如何决定保留哪些记录？')]
 def clean(s):
     s=re.sub(r'[\w.+-]+@[\w.-]+|https?://\S+|(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)|\b\d{7,}\b','[已隐藏]',s)
     return re.sub(r'(?im)^(?:姓名|地址|电话|邮箱|手机|微信|联系方式|name|address|phone|email)[：:].*$','',s).strip()
@@ -33,8 +33,8 @@ def run(d,models):
     n=len(answers)
     if n==5:
         notes=[]
-        for name,expr,tip in [('个人贡献','我负责|我独立|我设计|我搭建|我做|本人','把团队成果和你本人做的事分开'),('量化依据',r'\d+|百分之','列出基线、观察窗口和变化量'),('数据口径','分母|去重|口径|样本|周期|窗口','解释样本、时间和去重键'),('验证方法','对照|检验|实验|验证|复核|抽样','说明用什么证据验证判断'),('落地权衡','成本|风险|回滚|监控|护栏|取舍','补上行动成本和止损条件')]:
-            rounds=[i+1 for i,x in enumerate(answers) if re.search(expr,x)]
+        for name,expr,tip in [('个人贡献','我负责|我独立|我设计|我搭建|我做|本人|I (?:owned|led|did|designed|built|managed|was responsible|developed|used)','把团队成果和你本人做的事分开'),('量化依据',r'\d+|百分之','列出基线、观察窗口和变化量'),('数据口径','分母|去重|口径|样本|周期|窗口|denominator|dedup|sample|window|cohort','解释样本、时间和去重键'),('验证方法','对照|检验|实验|验证|复核|抽样|control|experiment|validat|test|audit','说明用什么证据验证判断'),('落地权衡','成本|风险|回滚|监控|护栏|取舍|monitor|guardrail|rollback|cost|risk|trade.off','补上行动成本和止损条件')]:
+            rounds=[i+1 for i,x in enumerate(answers) if re.search(expr,x,re.I)]
             notes.append(dict(name=name,rounds=rounds,tip=tip))
         return dict(result,review=notes)
     q=['简历中提到「'+project+'」。请说明业务目标、你负责的环节和最终产出。',

@@ -46,4 +46,22 @@ blockquote{border-color:#5cc7b8;background:#f0fbf8;color:#204a58}
 a{color:#176fa7}aside footer{margin-top:auto}
 @media(max-width:720px){nav button.active{box-shadow:inset 0 -2px #3987d7}#jobText,#cvText{min-height:130px}.cols{gap:10px}#refs .row,.list{overflow-wrap:anywhere}}
 progress{appearance:none;border:none;border-radius:12px;overflow:hidden;background:#e4f1f6}progress::-webkit-progress-bar{background:#e4f1f6}progress::-webkit-progress-value{background:#23b39a;border-radius:12px}progress::-moz-progress-bar{background:#23b39a}
+/* Language controls stay outside the route content so drafts survive changes. */
+#pageTitle{display:flex;flex:1;gap:14px;align-items:center;flex-wrap:wrap;min-width:0}
+#pageTitle h1{overflow-wrap:anywhere}
+#pageTitle>small,#pageTitle>button{margin-left:auto}
+.locale{display:inline-flex;align-items:center;position:relative;margin:0;color:#215b85;flex-shrink:0}
+.locale svg{pointer-events:none;position:absolute;left:12px}
+.locale select{margin:0;width:auto;min-width:119px;height:39px;padding:6px 12px 6px 35px;background:#fff;color:#174d74;border:1px solid #c2dce9;border-radius:12px;font-size:14px;line-height:1.2;cursor:pointer}
+.locale select:focus-visible{outline:3px solid #91cafa;outline-offset:2px}
+dialog .locale{display:flex;justify-self:end;width:max-content;margin:0 0 12px auto}
+html[lang=en] aside small,html[lang=en] .kicker{letter-spacing:.03em}
+html[lang=en] nav button{font-size:14px;gap:10px;line-height:1.35}
+html[lang=en] nav button svg{flex-shrink:0}
+html[lang=en] .hero h2{font-size:clamp(21px,2vw,28px)}
+html[lang=en] .list,html[lang=en] .cols section{overflow-wrap:anywhere}
+.filters:has(#roleRef){grid-template-columns:minmax(180px,2fr) minmax(120px,1.2fr) 1fr minmax(90px,.75fr)}
+@media(max-width:970px){#pageTitle>small{display:none}.filters:has(#roleRef){grid-template-columns:1fr 1fr}.filters>*{min-width:0}html[lang=en] nav button{padding:10px 6px}}
+@media(max-width:720px){header{align-items:flex-start;gap:8px}#pageTitle h1{font-size:20px}#pageTitle{gap:6px}#pageTitle>button{margin-left:0}.locale select{height:36px;font-size:13px;min-width:110px;padding-right:6px}.firmbar button{min-width:0;overflow-wrap:anywhere}html[lang=en] .firmbar{grid-template-columns:repeat(2,minmax(0,1fr))}html[lang=en] nav button{font-size:13px}dialog{max-width:94vw}dialog button{margin-top:5px}}
+
 

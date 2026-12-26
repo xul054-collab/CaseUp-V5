@@ -32,7 +32,7 @@ def headers(r):
 def home():return send_from_directory(ROOT/'ui','home.html')
 @app.get('/<name>')
 def asset(name):
-    if name not in ('site.css','site.js'):abort(404)
+    if name not in ('site.css','site.js','locale.js','en.json','sql.en.json','cases.en.json'):abort(404)
     return send_from_directory(ROOT/'ui',name)
 @app.errorhandler(ValueError)
 def invalid(e):return jsonify(error=str(e)),400

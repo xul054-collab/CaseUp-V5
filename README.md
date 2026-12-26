@@ -1,6 +1,8 @@
 # CaseUp · 数据分析与商业分析面试练习
 
-本地运行的 DA / BA 求职训练工具。用模拟业务数据练习 SQL，在业务面试中查数据、讲判断，再用目标岗位的 JD 和自己的项目经历做五轮文字模拟。界面为简体中文。
+本地运行的 DA / BA 求职训练工具。用模拟业务数据练习 SQL，在业务面试中查数据、讲判断，再用目标岗位的 JD 和自己的项目经历做五轮文字模拟。顶部可选择「自动」「中文」或「English」。默认按浏览器的语言偏好选择首个支持的语言，未匹配时使用英文。选择只保存在当前浏览器。题面和界面通过本地词典切换，无需翻译 API。岗位、外部资料和 SQL 数据保留原文。业务 Case 的规则评分仍依赖中文关键词，可选本地模型用中文追问。
+
+**English** · Practice for data and business analyst interviews on your computer. With Python 3.12 in a virtual environment, run `python -m pip install -r requirements.txt` and then `python app.py --no-sync --rules-only --open` for offline practice. The language menu follows your browser by default. Choose English or 中文 to override it on this device. SQL prompts, business cases and company drills include English translations. Job postings, source materials and SQL values keep their original wording. Use Chinese for scored case answers and optional local model follow-ups. The five-round resume interview supports English in rules mode.
 
 ## 快速开始
 

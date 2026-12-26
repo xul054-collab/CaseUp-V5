@@ -15,6 +15,38 @@ class Acceptance(unittest.TestCase):
     def call(self,k,**d):
         r=self.client.post('/api/'+k,json=d,headers={'X-CaseUp':'local'})
         self.assertEqual(r.status_code,200,r.data[:300]);return r.json
+    def test_bilingual_assets(self):
+        for path in ('locale.js','en.json','sql.en.json','cases.en.json'):
+            with self.client.get('/'+path) as r:
+                self.assertEqual(r.status_code,200,path)
+                self.assertTrue(r.data)
+        sql=read('ui/sql.en.json')
+        cases=read('ui/cases.en.json')
+        for t in topics:
+            pack=sql if t['id'] in SQL else cases
+            for key in ('title','prompt'):
+                self.assertTrue(pack.get(t[key]),(t['id'],key))
+        for q in CASES.values():
+            for key in ('hint','answer','followup'):
+                if q.get(key):self.assertTrue(cases.get(q[key]),(q['id'],key))
+            for view in q['questions']:
+                self.assertTrue(cases.get(view['prompt']),view['id'])
+        for t in knowledge.tracks:
+            for field in (t['title'],t['prompt'],t['follow'],*t['checks']):
+                self.assertTrue(cases.get(field),t['id'])
+
+    def test_english_workflows(self):
+        self.assertEqual(kb.search('day-seven return',kind='SQL')[0]['id'],'S47')
+        matches=kb.search('JD.com delivery')
+        self.assertTrue(matches)
+        self.assertTrue(all('京东' in r['companies'] for r in matches))
+        d=dict(jd='Data analyst using SQL and experiments',resume='I built a SQL dashboard.',ai=False)
+        r=self.call('mock',**d,answers=['I owned the control cohort and monitored risks. Retention rose 12%.']*5)
+        self.assertIn('SQL',r['matched'])
+        self.assertEqual(len(r['review']),5)
+        for metric in r['review']:
+            self.assertEqual(metric['rounds'],[1,2,3,4,5],metric['name'])
+
     def test_v5_proof(self):
         import collector
         self.assertEqual((len(SQL),len(CASES)),(100,30))
