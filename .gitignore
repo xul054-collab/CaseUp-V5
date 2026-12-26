@@ -1,0 +1,12 @@
+.venv/
+.env*
+__pycache__/
+*.py[cod]
+*.duckdb*
+*.sqlite*
+*.jsonl
+*.log
+*.pdf
+pause5.flag
+.caseup-local/
+*.tmp

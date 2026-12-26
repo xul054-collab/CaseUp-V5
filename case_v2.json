@@ -1,0 +1,107 @@
+[
+  {
+    "id": "C6",
+    "title": "新结算页值得全量发布吗？",
+    "tables": "visits",
+    "prompt": "做了两天结算页 A/B 实验，B 组购买率更高。负责人想直接推广，你如何判断？",
+    "followup": "如果每组只有几名用户，差异会有多稳定？",
+    "answer": "按用户去重，A 组 1/3，B 组 2/3，相差 33.33 个百分点。每组仅三人，不能断言显著。检查随机分流和漏记，设定样本量，延长实验并监测退款。",
+    "questions": [
+      {
+        "id": "Q11",
+        "prompt": "分组核对日志行数与独立用户。",
+        "sql": "select arm,count(*),count(distinct uid) from visits group by arm order by arm",
+        "columns": [
+          "组",
+          "曝光行",
+          "用户"
+        ],
+        "expected": [
+          [
+            "A",
+            4,
+            3
+          ],
+          [
+            "B",
+            3,
+            3
+          ]
+        ]
+      },
+      {
+        "id": "Q12",
+        "prompt": "按用户去重，查看购买人数和购买率。",
+        "sql": "select arm,sum(bought),round(avg(bought)*100,2) from (select distinct * from visits) group by arm order by arm",
+        "columns": [
+          "组",
+          "购买",
+          "购买率 %"
+        ],
+        "expected": [
+          [
+            "A",
+            1,
+            33.33
+          ],
+          [
+            "B",
+            2,
+            66.67
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "C7",
+    "title": "买家少了，客单却涨了",
+    "tables": "trade",
+    "prompt": "第 28–34 日的交易额低于第 21–27 日。销售团队认为人均消费增长足以抵消流失，如何验证？",
+    "followup": "如果只改变买家人数，收入应该是多少？",
+    "answer": "基期 3 人共 240 元，本期 2 人共 200 元，人均 80 升至 100 元。按人数优先，人数减少损失 80 元，人均提升回补 40 元，净降 40 元。核查流失分群与回流成本。",
+    "questions": [
+      {
+        "id": "Q13",
+        "prompt": "按周查看交易额和独立买家。",
+        "sql": "select d//7,sum(amount),count(distinct uid) from trade group by 1 order by 1",
+        "columns": [
+          "周",
+          "GMV",
+          "买家"
+        ],
+        "expected": [
+          [
+            3,
+            240,
+            3
+          ],
+          [
+            4,
+            200,
+            2
+          ]
+        ]
+      },
+      {
+        "id": "Q14",
+        "prompt": "查看各周人均消费。",
+        "sql": "select d//7,sum(amount)/count(distinct uid) from trade group by 1 order by 1",
+        "columns": [
+          "周",
+          "人均"
+        ],
+        "expected": [
+          [
+            3,
+            80
+          ],
+          [
+            4,
+            100
+          ]
+        ]
+      }
+    ]
+  }
+]

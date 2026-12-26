@@ -1,0 +1,263 @@
+[
+  {
+    "id": "S1",
+    "prompt": "sales / lines · 上周为第 28–34 日，均为已支付无退款订单。按品类统计 GMV 与去重订单量。",
+    "sql": "select category,sum(amt),count(distinct oid) from sales join lines using(oid)\nwhere d between 28 and 34 group by category order by category",
+    "alternative": "select category,sum(v),count(*) from (select category,oid,sum(amt) v from lines where oid in (select oid from sales where d between 28 and 34) group by category,oid) group by category order by category",
+    "expected": [
+      [
+        "果",
+        140,
+        2
+      ],
+      [
+        "茶",
+        110,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S2",
+    "prompt": "users / sales · 找出截至第 34 日从未下过单的用户编号。",
+    "sql": "select u.uid from users u left join sales s using(uid) where s.oid is null order by 1",
+    "alternative": "select uid from users except select uid from sales order by 1",
+    "expected": [
+      [
+        4
+      ]
+    ]
+  },
+  {
+    "id": "S3",
+    "prompt": "daily · 按全周销售总额取各城市前三家店，平局取较小店号。输出城市、店号、总额，按城市和名次排序。",
+    "sql": "select city,store,sum(revenue) total from daily group by city,store\nqualify row_number() over(partition by city order by total desc,store)<=3 order by city,total desc,store",
+    "alternative": "with x as (select city,store,sum(revenue) v from daily group by city,store)\nselect * from x a where (select count(*) from x b where a.city=b.city and (b.v>a.v or b.v=a.v and b.store<a.store))<3 order by city,v desc,store",
+    "expected": [
+      [
+        "杭",
+        6,
+        378
+      ],
+      [
+        "杭",
+        5,
+        318
+      ],
+      [
+        "沪",
+        4,
+        258
+      ],
+      [
+        "沪",
+        3,
+        198
+      ],
+      [
+        "沪",
+        2,
+        138
+      ]
+    ]
+  },
+  {
+    "id": "S4",
+    "prompt": "sales · 按用户、日期和订单号排序，输出用户、订单号及距上笔订单天数。首笔留空。",
+    "sql": "select uid,oid,d-lag(d) over(partition by uid order by d,oid) from sales order by uid,d,oid",
+    "alternative": "select uid,oid,d-(select max(b.d) from sales b where a.uid=b.uid and (b.d,b.oid)<(a.d,a.oid)) from sales a order by uid,d,oid",
+    "expected": [
+      [
+        1,
+        1,
+        null
+      ],
+      [
+        1,
+        2,
+        27
+      ],
+      [
+        1,
+        3,
+        2
+      ],
+      [
+        2,
+        4,
+        null
+      ],
+      [
+        3,
+        5,
+        null
+      ]
+    ]
+  },
+  {
+    "id": "S5",
+    "prompt": "daily · 日历完整，停业日已补零。输出各店第 6 日的近 7 日均销售额，留两位小数。",
+    "sql": "select store,round(avg(revenue) over(partition by store order by d rows between 6 preceding and current row),2)\nfrom daily qualify d=6 order by store",
+    "alternative": "select store,round(sum(revenue)/7,2) from daily where d between 0 and 6 group by store order by store",
+    "expected": [
+      [
+        1,
+        11.14
+      ],
+      [
+        2,
+        19.71
+      ],
+      [
+        3,
+        28.29
+      ],
+      [
+        4,
+        36.86
+      ],
+      [
+        5,
+        45.43
+      ],
+      [
+        6,
+        54.0
+      ]
+    ]
+  },
+  {
+    "id": "S6",
+    "prompt": "users / activity · 按注册日算次日回访比例，排除观察不足一天的批次，重复活跃只算一次。",
+    "sql": "select reg,count(distinct a.uid)/count(distinct u.uid) from users u left join activity a on u.uid=a.uid and a.d=u.reg+1 where reg<34 group by reg order by reg",
+    "alternative": "select reg,avg(hit) from (select reg,if(exists(select 1 from activity a where a.uid=u.uid and a.d=u.reg+1),1,0) hit from users u where reg<34) group by reg order by reg",
+    "expected": [
+      [
+        0,
+        0.5
+      ],
+      [
+        7,
+        0.0
+      ]
+    ]
+  },
+  {
+    "id": "S7",
+    "prompt": "users / activity · 按注册周起始日和后续第 1–4 个自然周输出长表留存比例，未满整周填 NULL，完整无回访填 0。",
+    "sql": "with u as (select uid,reg//7*7 r from users)\nselect r,k,if(r+7*k+6>34,null,count(distinct a.uid)/count(distinct u.uid))\nfrom u cross join range(1,5) t(k) left join activity a on a.uid=u.uid and a.d//7*7=r+7*k group by r,k order by r,k",
+    "alternative": "with x as (select reg-reg%7 r,k,uid from users cross join range(1,5) t(k))\nselect r,k,case when r+7*(k+1)<=35 then avg(if(exists(select 1 from activity a where a.uid=x.uid and a.d between r+7*k and r+7*k+6),1,0)) end from x group by r,k order by r,k",
+    "expected": [
+      [
+        0,
+        1,
+        1.0
+      ],
+      [
+        0,
+        2,
+        0.5
+      ],
+      [
+        0,
+        3,
+        0.0
+      ],
+      [
+        0,
+        4,
+        0.5
+      ],
+      [
+        7,
+        1,
+        1.0
+      ],
+      [
+        7,
+        2,
+        0.0
+      ],
+      [
+        7,
+        3,
+        0.0
+      ],
+      [
+        7,
+        4,
+        null
+      ],
+      [
+        28,
+        1,
+        null
+      ],
+      [
+        28,
+        2,
+        null
+      ],
+      [
+        28,
+        3,
+        null
+      ],
+      [
+        28,
+        4,
+        null
+      ]
+    ]
+  },
+  {
+    "id": "S8",
+    "prompt": "funnel · 每行一个会话，字段为事件分钟。只认同一会话严格递增的连续步骤，无额外时限。求访问到加购、加购到下单、下单到支付的逐步转化率。",
+    "sql": "with x as (select count(*) v,count(*) filter(visit<cart) c,count(*) filter(visit<cart and cart<placed) o,count(*) filter(visit<cart and cart<placed and placed<paid) p from funnel)\nselect c/v,o/nullif(c,0),p/nullif(o,0) from x",
+    "alternative": "with x as (select case when visit<cart then case when cart<placed then if(placed<paid,4,3) else 2 end else 1 end step from funnel)\nselect avg((step>=2)::int),sum((step>=3)::int)/nullif(sum((step>=2)::int),0),sum((step=4)::int)/nullif(sum((step>=3)::int),0) from x",
+    "expected": [
+      [
+        0.6,
+        0.6666666666666666,
+        0.5
+      ]
+    ]
+  },
+  {
+    "id": "S9",
+    "prompt": "users / sales · 截至第 34 日输出用户及 RFM 标签。未购为 N，最近购买距今 ≤7 天且累计 ≥2 单、金额 ≥150 元为 H，其余为 L。",
+    "sql": "select u.uid,case when count(oid)=0 then 'N' when 34-max(d)<=7 and count(*)>=2 and sum(amount)>=150 then 'H' else 'L' end from users u left join sales using(uid) group by u.uid order by 1",
+    "alternative": "with x as (select uid,if(max(d)>=27 and count(*)>1 and sum(amount)>=150,'H','L') tag from sales group by uid)\nselect uid,coalesce(tag,'N') from users left join x using(uid) order by uid",
+    "expected": [
+      [
+        1,
+        "H"
+      ],
+      [
+        2,
+        "L"
+      ],
+      [
+        3,
+        "L"
+      ],
+      [
+        4,
+        "N"
+      ]
+    ]
+  },
+  {
+    "id": "S10",
+    "prompt": "shops · 两期均整月营业才算同店。输出去年、今年同店销售额和同比增幅百分数，保留两位小数。",
+    "sql": "select sum(a.revenue),sum(b.revenue),round(100*(sum(b.revenue)/sum(a.revenue)-1),2) from shops a join shops b using(store) where a.w=0 and b.w=1 and not a.closed and not b.closed",
+    "alternative": "with x as (select store,max(revenue) filter(w=0) a,max(revenue) filter(w=1) b from shops where not closed group by store having count(distinct w)=2)\nselect sum(a),sum(b),round(sum(b-a)*100/sum(a),2) from x",
+    "expected": [
+      [
+        2900000,
+        2820000,
+        -2.76
+      ]
+    ]
+  }
+]

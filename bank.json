@@ -1,0 +1,329 @@
+[
+  {
+    "id": "C1",
+    "title": "支付 GMV 周降 8%",
+    "tables": "traffic / segment / orders / attempts",
+    "prompt": "两完整周按下单周归属，24 小时内成功即算支付，同一订单只算一次，不减退款。如何解释降幅？能否回滚新版？",
+    "followup": "按基期效率，本期流量能带来多少收入？",
+    "answer": "80 万→73.6 万。先换流量损失 1.6 万，再换支付率损失 4.8 万。Android B 少付 480 单，不能排除渠道或设备差异。查灰度分流及失败码后决定。",
+    "questions": [
+      {
+        "id": "Q1",
+        "prompt": "分版本统计上周订单数、有效支付数，以及相对 80% 基准的少付单量。",
+        "sql": "with p as (\n  select distinct w,oid from attempts where ok=1 and elapsed_h between 0 and 24\n)\nselect ver,count(*) orders_n,count(p.oid) paid_n,round(count(*)*.8-count(p.oid)) gap\nfrom orders o left join p using(w,oid) where o.w=1 group by ver order by ver",
+        "columns": [
+          "ver",
+          "orders_n",
+          "paid_n",
+          "gap"
+        ],
+        "expected": [
+          [
+            "A",
+            7800,
+            6240,
+            0
+          ],
+          [
+            "B",
+            2000,
+            1120,
+            480
+          ]
+        ]
+      },
+      {
+        "id": "Q8",
+        "prompt": "按周计算会话数、下单数、有效支付订单数和支付 GMV。",
+        "sql": "with p as (\n  select distinct w,oid from attempts where ok=1 and elapsed_h between 0 and 24\n)\nselect o.w,max(sessions) sessions,count(*) placed,count(p.oid) paid,\nsum(amount) filter(where p.oid is not null) gmv\nfrom orders o join traffic using(w) left join p using(w,oid) group by o.w order by o.w",
+        "columns": [
+          "w",
+          "sessions",
+          "placed",
+          "paid",
+          "gmv"
+        ],
+        "expected": [
+          [
+            0,
+            100000,
+            10000,
+            8000,
+            800000
+          ],
+          [
+            1,
+            98000,
+            9800,
+            7360,
+            736000
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "C2",
+    "title": "拉新后的留存下滑",
+    "tables": "cohort",
+    "prompt": "只含已满观察期的注册用户，D7 指第七个自然日回访。产品体验是否恶化？",
+    "followup": "如果获客渠道构成不变呢？",
+    "answer": "34%→22%，自然与付费各自仍为 40% 和 10%。固定基期权重为 34%。先核算付费获客成本与长期价值，不能从总体推出体验变差。",
+    "questions": [
+      {
+        "id": "Q2",
+        "prompt": "按期计算整体 D7 留存率，输出百分数。",
+        "sql": "select w,100.0*sum(d7)/sum(signups) pct from cohort group by w order by w",
+        "columns": [
+          "w",
+          "pct"
+        ],
+        "expected": [
+          [
+            0,
+            34
+          ],
+          [
+            1,
+            22
+          ]
+        ]
+      },
+      {
+        "id": "Q3",
+        "prompt": "固定基期渠道权重，估算本期 D7 留存率，输出百分数。",
+        "sql": "select 100*sum(a.signups*b.d7/b.signups)/sum(a.signups) pct\nfrom cohort a join cohort b using(channel) where a.w=0 and b.w=1",
+        "columns": [
+          "pct"
+        ],
+        "expected": [
+          [
+            34
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "C3",
+    "title": "包邮门槛从 59 元升至 79 元",
+    "tables": "panel",
+    "prompt": "会员始终包邮，普通用户不足门槛收 6 元。basket 是每笔金额，n 为单数。是否全量保留新定价？每周统计同一批人。",
+    "followup": "只看下单用户会漏掉谁？",
+    "answer": "非会员人均单量 1.6→0.8，人均贡献 8→7.2 元，会员 8→9.6 元。双重差分为每人 −2.4 元。部分订单集中在 79 元，需验证凑单。只有一个前期，先做随机对照并跟踪转会员。",
+    "questions": [
+      {
+        "id": "Q4",
+        "prompt": "按期和原始会员身份计算人均订单数，保留零单用户。",
+        "sql": "select w,member,avg(n) freq from panel group by w,member order by w,member",
+        "columns": [
+          "w",
+          "member",
+          "freq"
+        ],
+        "expected": [
+          [
+            0,
+            false,
+            1.6
+          ],
+          [
+            0,
+            true,
+            1.6
+          ],
+          [
+            1,
+            false,
+            0.8
+          ],
+          [
+            1,
+            true,
+            1.6
+          ]
+        ]
+      },
+      {
+        "id": "Q6",
+        "prompt": "按期和原始身份计算人均贡献利润，计入实收运费并扣配送和补贴。",
+        "sql": "select w,member,avg(margin+freight-delivery-subsidy) profit\nfrom panel group by w,member order by w,member",
+        "columns": [
+          "w",
+          "member",
+          "profit"
+        ],
+        "expected": [
+          [
+            0,
+            false,
+            8
+          ],
+          [
+            0,
+            true,
+            8
+          ],
+          [
+            1,
+            false,
+            7.2
+          ],
+          [
+            1,
+            true,
+            9.6
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "C4",
+    "title": "华东 30 店同比下降",
+    "tables": "weather / shops",
+    "prompt": "w=0 为去年同月。全月闭店计零，同店须两期都营业。经理归因于雨天增加，如何验证？",
+    "followup": "排除停业后，损失集中在哪里？",
+    "answer": "全店降 18 万即 6%，闭店解释 10 万。同店降 8 万即约 2.76%，集中于三店。客流与转化均降，客单不变。雨天全区增加但其他店持平，补开业前趋势再判因果。",
+    "questions": [
+      {
+        "id": "Q5",
+        "prompt": "仅比较两期营业门店，按附近是否新开竞店输出各期客流、成交率和客单价。",
+        "sql": "select w,near_rival,sum(visits) flow,round(100*sum(tickets)/sum(visits),3) pct,\nsum(revenue)/sum(tickets) aov from shops\nwhere store in (select store from shops where not closed group by store having count(distinct w)=2)\ngroup by w,near_rival order by w,near_rival",
+        "columns": [
+          "w",
+          "near_rival",
+          "flow",
+          "pct",
+          "aov"
+        ],
+        "expected": [
+          [
+            0,
+            false,
+            260000,
+            10,
+            100
+          ],
+          [
+            0,
+            true,
+            30000,
+            10,
+            100
+          ],
+          [
+            1,
+            false,
+            260000,
+            10,
+            100
+          ],
+          [
+            1,
+            true,
+            24000,
+            9.167,
+            100
+          ]
+        ]
+      },
+      {
+        "id": "Q10",
+        "prompt": "输出两期全店与同店销售总额。同店只含两期都营业的门店。",
+        "sql": "select w,sum(revenue) all_sales,sum(revenue) filter(where active=2) comparable\nfrom (select *,count(*) filter(where not closed) over(partition by store) active from shops)\ngroup by w order by w",
+        "columns": [
+          "w",
+          "all_sales",
+          "comparable"
+        ],
+        "expected": [
+          [
+            0,
+            3000000,
+            2900000
+          ],
+          [
+            1,
+            2820000,
+            2820000
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "C5",
+    "title": "毛利率下降 2 个百分点",
+    "tables": "procurement / items",
+    "prompt": "成本已含损耗，销售已扣折扣。如何分别量化品类结构和品类内的影响？",
+    "followup": "若只换销售结构，毛利率是多少？",
+    "answer": "整体 26%→24%。先换结构得 25%，饮料促销期占比提升贡献 −1 个百分点，食品贡献另 −1。损耗率稳定。核对甲供应商进价占比与售价，再谈判。",
+    "questions": [
+      {
+        "id": "Q7",
+        "prompt": "分别计算各期品类销售占比与品类毛利率，输出百分数。",
+        "sql": "select w,category,100*sum(sales)/sum(sum(sales)) over(partition by w) share_pct,\n100*sum(sales-cost)/sum(sales) margin_pct from items group by w,category order by w,category",
+        "columns": [
+          "w",
+          "category",
+          "share_pct",
+          "margin_pct"
+        ],
+        "expected": [
+          [
+            0,
+            "食品",
+            60,
+            30
+          ],
+          [
+            0,
+            "饮料",
+            40,
+            20
+          ],
+          [
+            1,
+            "食品",
+            50,
+            28
+          ],
+          [
+            1,
+            "饮料",
+            50,
+            20
+          ]
+        ]
+      },
+      {
+        "id": "Q9",
+        "prompt": "找出本期每个品类销售额最高的商品，保留并列。",
+        "sql": "select category,sku,sum(sales) sales_total from items where w=1 group by category,sku\nqualify dense_rank() over(partition by category order by sum(sales) desc)=1 order by category,sku",
+        "columns": [
+          "category",
+          "sku",
+          "sales_total"
+        ],
+        "expected": [
+          [
+            "食品",
+            "桃",
+            250
+          ],
+          [
+            "食品",
+            "梨",
+            250
+          ],
+          [
+            "饮料",
+            "茶",
+            500
+          ]
+        ]
+      }
+    ]
+  }
+]

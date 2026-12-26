@@ -1,0 +1,358 @@
+[
+  {
+    "id": "S11",
+    "title": "最长连续活跃",
+    "prompt": "activity · 活跃按用户每天去重，输出有活动的用户编号与最长连续活跃天数。",
+    "sql": "with a as(select distinct uid,d from activity),g as(select uid,d-row_number() over(partition by uid order by d) k from a),n as(select uid,k,count(*) c from g group by uid,k) select uid,max(c) from n group by uid order by uid",
+    "alternative": "with a as(select distinct uid,d from activity),b as(select *,if(d-lag(d) over(partition by uid order by d)=1,0,1) cut from a),c as(select *,sum(cut) over(partition by uid order by d) grp from b) select uid,max(n) from (select uid,grp,count(*) n from c group by uid,grp) group by uid order by uid",
+    "expected": [
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        3,
+        1
+      ]
+    ]
+  },
+  {
+    "id": "S12",
+    "title": "无单日补零",
+    "prompt": "sales · 输出第 0–34 日的日期、总销售额及含当日的近 7 日均值。无单日为零，不足七天留空。",
+    "sql": "with x as(select t.d,coalesce(sum(amount),0) gmv from range(35) t(d) left join sales using(d) group by t.d) select d,gmv,case when d>=6 then avg(gmv) over(order by d rows between 6 preceding and current row) end from x order by d",
+    "alternative": "select t.d,coalesce(sum(amount) filter(s.d=t.d),0),if(t.d<6,null,coalesce(sum(amount),0)/7) from range(35) t(d) left join sales s on s.d between t.d-6 and t.d group by t.d order by t.d",
+    "expected": [
+      [
+        0,
+        0,
+        null
+      ],
+      [
+        1,
+        30,
+        null
+      ],
+      [
+        2,
+        0,
+        null
+      ],
+      [
+        3,
+        0,
+        null
+      ],
+      [
+        4,
+        40,
+        null
+      ],
+      [
+        5,
+        0,
+        null
+      ],
+      [
+        6,
+        0,
+        10.0
+      ],
+      [
+        7,
+        0,
+        10.0
+      ],
+      [
+        8,
+        0,
+        5.714285714285714
+      ],
+      [
+        9,
+        0,
+        5.714285714285714
+      ],
+      [
+        10,
+        0,
+        5.714285714285714
+      ],
+      [
+        11,
+        0,
+        0.0
+      ],
+      [
+        12,
+        0,
+        0.0
+      ],
+      [
+        13,
+        0,
+        0.0
+      ],
+      [
+        14,
+        0,
+        0.0
+      ],
+      [
+        15,
+        0,
+        0.0
+      ],
+      [
+        16,
+        0,
+        0.0
+      ],
+      [
+        17,
+        0,
+        0.0
+      ],
+      [
+        18,
+        0,
+        0.0
+      ],
+      [
+        19,
+        0,
+        0.0
+      ],
+      [
+        20,
+        0,
+        0.0
+      ],
+      [
+        21,
+        0,
+        0.0
+      ],
+      [
+        22,
+        0,
+        0.0
+      ],
+      [
+        23,
+        0,
+        0.0
+      ],
+      [
+        24,
+        0,
+        0.0
+      ],
+      [
+        25,
+        0,
+        0.0
+      ],
+      [
+        26,
+        0,
+        0.0
+      ],
+      [
+        27,
+        0,
+        0.0
+      ],
+      [
+        28,
+        100,
+        14.285714285714286
+      ],
+      [
+        29,
+        0,
+        14.285714285714286
+      ],
+      [
+        30,
+        90,
+        27.142857142857142
+      ],
+      [
+        31,
+        0,
+        27.142857142857142
+      ],
+      [
+        32,
+        60,
+        35.714285714285715
+      ],
+      [
+        33,
+        0,
+        35.714285714285715
+      ],
+      [
+        34,
+        0,
+        35.714285714285715
+      ]
+    ]
+  },
+  {
+    "id": "S13",
+    "title": "销售集中度",
+    "prompt": "sales · 用户消费降序，平局按 uid 升序。至少多少名用户能贡献总 GMV 的 80%？输出一个人数。",
+    "sql": "with u as(select uid,sum(amount) v from sales group by uid),c as(select v,sum(v) over(order by v desc,uid rows unbounded preceding) cum,sum(v) over() total from u) select count(*) from c where cum-v<0.8*total",
+    "alternative": "with u as(select uid,sum(amount) v from sales group by uid),a as(select row_number() over(order by v desc,uid) r,sum(v) over(order by v desc,uid) s from u) select min(r) from a where s>=(select sum(amount)*.8 from sales)",
+    "expected": [
+      [
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S14",
+    "title": "首周消费占比",
+    "prompt": "sales / users · 仅输出有单的周，列为从 0 开始的周号、总 GMV、在注册第 0–6 天产生的 GMV 占比。",
+    "sql": "select d//7 wk,sum(amount),sum(if(d-reg between 0 and 6,amount,0))/sum(amount) from sales join users using(uid) group by wk order by wk",
+    "alternative": "select floor(d/7) wk,sum(amount),coalesce(sum(amount) filter(d>=reg and d<reg+7),0)/sum(amount) from users join sales using(uid) group by wk order by wk",
+    "expected": [
+      [
+        0,
+        70,
+        1.0
+      ],
+      [
+        4,
+        250,
+        0.0
+      ]
+    ]
+  },
+  {
+    "id": "S15",
+    "title": "交易额归因",
+    "prompt": "trade · 对比第 28–34 日与第 21–27 日，输出 GMV 差额、按基期人均消费计算的去重买家数效应、剩余的人均消费效应。",
+    "sql": "with m as(select count(distinct uid) filter(d<28) b0,count(distinct uid) filter(d>=28) b1,sum(amount) filter(d<28) g0,sum(amount) filter(d>=28) g1 from trade) select g1-g0,(b1-b0)*g0/b0,g1-b1*g0/b0 from m",
+    "alternative": "with w as(select d//7 k,sum(amount) g,count(distinct uid) n from trade group by k) select b.g-a.g,(b.n-a.n)*(a.g/a.n),(b.g/b.n-a.g/a.n)*b.n from w a join w b on a.k+1=b.k",
+    "expected": [
+      [
+        -40,
+        -80.0,
+        40.0
+      ]
+    ]
+  },
+  {
+    "id": "S16",
+    "title": "实验转化率",
+    "prompt": "visits · 用户固定在一个实验组，bought 为是否购买。输出组名、独立人数、购买人数和转化率，去重重复曝光。",
+    "sql": "select arm,count(distinct uid),count(distinct uid) filter(bought=1),count(distinct uid) filter(bought=1)/count(distinct uid) from visits group by arm order by arm",
+    "alternative": "select arm,count(*),sum(hit),avg(hit) from (select arm,uid,max(bought) hit from visits group by arm,uid) group by arm order by arm",
+    "expected": [
+      [
+        "A",
+        3,
+        1,
+        0.3333333333333333
+      ],
+      [
+        "B",
+        3,
+        2,
+        0.6666666666666666
+      ]
+    ]
+  },
+  {
+    "id": "S17",
+    "title": "分次退款对账",
+    "prompt": "sales / refunds · 每行退款都是一次独立退款。按用户输出编号、原订单总额、扣退款后净额，保留无退款买家。",
+    "sql": "select uid,sum(amount),sum(amount)-coalesce(sum(v),0) from sales left join (select oid,sum(refund) v from refunds group by oid) using(oid) group by uid order by uid",
+    "alternative": "select uid,sum(amount),sum(amount-coalesce((select sum(refund) from refunds r where r.oid=s.oid),0)) from sales s group by uid order by uid",
+    "expected": [
+      [
+        1,
+        220,
+        205
+      ],
+      [
+        2,
+        40,
+        0
+      ],
+      [
+        3,
+        60,
+        60
+      ]
+    ]
+  },
+  {
+    "id": "S18",
+    "title": "注册到首单",
+    "prompt": "users / sales · 每个注册用户输出 uid 与首单距注册天数，无订单填 NULL。",
+    "sql": "select uid,min(d)-reg from users left join sales using(uid) group by uid,reg order by uid",
+    "alternative": "select uid,(select min(d) from sales s where s.uid=u.uid)-reg from users u order by uid",
+    "expected": [
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        4
+      ],
+      [
+        3,
+        25
+      ],
+      [
+        4,
+        null
+      ]
+    ]
+  },
+  {
+    "id": "S19",
+    "title": "门店量价分析",
+    "prompt": "shops · 按期输出 w、营业门店整体成交率、每位访客带来的收入。用总量相除，不平均门店比率。",
+    "sql": "select w,sum(tickets)/sum(visits),sum(revenue)/sum(visits) from shops where not closed group by w order by w",
+    "alternative": "select w,avg(tickets)/avg(visits),avg(revenue)/avg(visits) from shops where closed=false group by w order by w",
+    "expected": [
+      [
+        0,
+        0.1,
+        10.0
+      ],
+      [
+        1,
+        0.09929577464788733,
+        9.929577464788732
+      ]
+    ]
+  },
+  {
+    "id": "S20",
+    "title": "实验绝对提升",
+    "prompt": "visits · 各天每个用户仅记一次，保留四位小数，按 d 输出日期、B 组减 A 组的购买率差值（百分点），缺少任一组时留空。",
+    "sql": "with x as(select d,arm,uid,max(bought) v from visits group by d,arm,uid) select d,round(100*(avg(v) filter(arm='B')-avg(v) filter(arm='A')),4) from x group by d order by d",
+    "alternative": "with x as(select distinct * from visits) select d,round(100*(avg(if(arm='B',bought,null))-avg(if(arm='A',bought,null))),4) from x group by d order by d",
+    "expected": [
+      [
+        0,
+        50.0
+      ],
+      [
+        1,
+        50.0
+      ]
+    ]
+  }
+]

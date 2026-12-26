@@ -1,0 +1,1598 @@
+[
+  {
+    "id": "S32",
+    "group": "交易",
+    "title": "实收与优惠",
+    "prompt": "basket5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。按区域输出区域、实收总额、优惠总额。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select region,sum(v),sum(coupon) from p group by region",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select region,sum(price)-sum(coupon),sum(price-v) from p group by region",
+    "expected": [
+      [
+        "北",
+        290,
+        20
+      ],
+      [
+        "南",
+        175,
+        15
+      ]
+    ]
+  },
+  {
+    "id": "S33",
+    "group": "交易",
+    "title": "首笔支付",
+    "prompt": "basket5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。输出用户、第一笔支付的订单号。同日按订单号升序。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select uid,oid from p qualify row_number() over(partition by uid order by d,oid)=1",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select uid,oid from p a where not exists(select 1 from p b where a.uid=b.uid and (b.d<a.d or b.d=a.d and b.oid<a.oid))",
+    "expected": [
+      [
+        2,
+        4
+      ],
+      [
+        5,
+        9
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        3,
+        6
+      ]
+    ]
+  },
+  {
+    "id": "S34",
+    "group": "交易",
+    "title": "双品类用户",
+    "prompt": "basket5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。找出购买过至少两个不同 sku 的用户编号。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select uid from p group by uid having count(distinct sku)>1",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select distinct a.uid from p a join p b on a.uid=b.uid and a.sku<>b.sku",
+    "expected": [
+      [
+        1
+      ],
+      [
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S35",
+    "group": "交易",
+    "title": "纯取消用户",
+    "prompt": "basket5 · 包括全部状态。输出有订单且从未支付的用户编号。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select uid from basket5 except select uid from p",
+    "alternative": "select uid from basket5 group by uid having max(if(state='paid',1,0))=0",
+    "expected": [
+      [
+        4
+      ]
+    ]
+  },
+  {
+    "id": "S36",
+    "group": "交易",
+    "title": "优惠渗透",
+    "prompt": "basket5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。按 sku 输出商品、用过券的支付用户数、该人数占商品买家的比例。最终非整数结果四舍五入保留四位。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select sku,count(distinct if(coupon>0,uid,null)),round(count(distinct if(coupon>0,uid,null))/count(distinct uid),4) from p group by sku",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select sku,sum(c),round(avg(c),4) from (select sku,uid,max(if(coupon>0,1,0)) c from p group by sku,uid) group by sku",
+    "expected": [
+      [
+        "米",
+        2,
+        1.0
+      ],
+      [
+        "果",
+        0,
+        0.0
+      ],
+      [
+        "茶",
+        2,
+        0.6667
+      ]
+    ]
+  },
+  {
+    "id": "S37",
+    "group": "交易",
+    "title": "复买同款",
+    "prompt": "basket5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。输出同一商品在不同日期有支付的用户、商品、购买天数。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select uid,sku,count(distinct d) from p group by uid,sku having min(d)<max(d)",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select uid,sku,count(*) from (select distinct uid,sku,d from p) group by uid,sku having count(*)>1",
+    "expected": [
+      [
+        3,
+        "茶",
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S38",
+    "group": "交易",
+    "title": "退款后净收",
+    "prompt": "basket5 / returns5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。returns5.amt 为单次退款金额。按区域输出区域、扣除退款后的实收总额。无退款按零，可多次退。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select region,sum(v-coalesce(a,0)) from p left join (select oid,sum(amt) a from returns5 group by oid) using(oid) group by region",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select region,sum(x) from (select region,v x from p union all select region,-amt from p join returns5 using(oid)) group by region",
+    "expected": [
+      [
+        "南",
+        105
+      ],
+      [
+        "北",
+        265
+      ]
+    ]
+  },
+  {
+    "id": "S39",
+    "group": "交易",
+    "title": "全额退款",
+    "prompt": "basket5 / returns5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。returns5.amt 为单次退款金额。输出退款总和等于实收的支付订单号。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select oid from p join returns5 using(oid) group by oid,v having sum(amt)=v",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select oid from p where v=(select sum(amt) from returns5 r where r.oid=p.oid)",
+    "expected": [
+      [
+        5
+      ]
+    ]
+  },
+  {
+    "id": "S40",
+    "group": "交易",
+    "title": "销售额并列冠军",
+    "prompt": "basket5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。输出各区域实收最高的所有订单，列为区域、订单号、实收。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select region,oid,v from p qualify rank() over(partition by region order by v desc)=1",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select region,oid,v from p join (select region,max(v) v from p group by region) using(region,v)",
+    "expected": [
+      [
+        "南",
+        4,
+        80
+      ],
+      [
+        "北",
+        1,
+        90
+      ],
+      [
+        "北",
+        6,
+        90
+      ]
+    ]
+  },
+  {
+    "id": "S41",
+    "group": "交易",
+    "title": "累计实收",
+    "prompt": "basket5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。按支付日汇总，输出有支付的日、截至当天的累计实收。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select d,sum(sum(v)) over(order by d) from p group by d",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select a.d,sum(b.v) from (select distinct d from p) a join p b on b.d<=a.d group by a.d",
+    "expected": [
+      [
+        1,
+        150
+      ],
+      [
+        2,
+        320
+      ],
+      [
+        4,
+        435
+      ],
+      [
+        5,
+        465
+      ]
+    ]
+  },
+  {
+    "id": "S42",
+    "group": "交易",
+    "title": "用户消费中位数",
+    "prompt": "basket5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。按区域输出区域、买家累计实收的中位数。每个用户只在一个区域。最终非整数结果四舍五入保留四位。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select region,median(g) from (select region,uid,sum(v) g from p group by region,uid) group by region",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select region,median(g) from (select distinct region,uid,sum(v) over(partition by uid) g from p) group by region",
+    "expected": [
+      [
+        "南",
+        87.5
+      ],
+      [
+        "北",
+        145.0
+      ]
+    ]
+  },
+  {
+    "id": "S43",
+    "group": "交易",
+    "title": "高于区域均单",
+    "prompt": "basket5 · 只计已支付（paid），实收为 price 减 coupon，退款另计。d 是日序号。输出单笔实收高于所在区域支付订单均值的订单号。最终非整数结果四舍五入保留四位。",
+    "sql": "with p as (select *,price-coupon v from basket5 where state='paid') select oid from p qualify v>avg(v) over(partition by region)",
+    "alternative": "with p as (select *,price-coupon v from basket5 where state='paid') select oid from p join (select region,avg(v) m from p group by region) using(region) where v>m",
+    "expected": [
+      [
+        1
+      ],
+      [
+        4
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ]
+    ]
+  },
+  {
+    "id": "S44",
+    "group": "用户",
+    "title": "沉默注册",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。输出注册后含当天没有任何活动的用户编号。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select uid from cohort5 except select uid from a",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select uid from cohort5 left join a using(uid) where d is null",
+    "expected": [
+      [
+        4
+      ]
+    ]
+  },
+  {
+    "id": "S45",
+    "group": "用户",
+    "title": "首活延迟",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。仅对活跃过的用户输出用户、首次活动距离注册的天数。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select uid,min(d-reg) from a group by uid",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select distinct uid,min(d) over(partition by uid)-reg from a",
+    "expected": [
+      [
+        1,
+        0
+      ],
+      [
+        2,
+        0
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        5,
+        0
+      ],
+      [
+        6,
+        0
+      ],
+      [
+        7,
+        3
+      ]
+    ]
+  },
+  {
+    "id": "S46",
+    "group": "用户",
+    "title": "新客三日活跃",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。按渠道输出渠道、注册起前三天含首日内至少活跃两天的人数。仅含成熟用户，保留有成熟用户的渠道。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select channel,sum(if(n>=2,1,0)) from (select c.uid,c.channel,count(a.d) n from cohort5 c left join a on c.uid=a.uid and a.d<=c.reg+2 where c.reg<=8 group by c.uid,c.channel) group by channel",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select channel,count(*) filter(where uid in (select uid from a where d-reg<3 group by uid having count(*)>=2)) from cohort5 where reg+2<=10 group by channel",
+    "expected": [
+      [
+        "自然",
+        2
+      ],
+      [
+        "广告",
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S47",
+    "group": "用户",
+    "title": "七日回访",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。输出渠道、完整观察注册后七天的人数、注册后第七天活跃人数。无成熟样本的渠道不输出。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select channel,count(*),count(d) from cohort5 left join (select uid,d from a where d-reg=7) using(uid) where reg<=3 group by channel",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select channel,count(*),sum(if(uid in(select uid from a where d=reg+7),1,0)) from cohort5 where reg+7<=10 group by channel",
+    "expected": [
+      [
+        "自然",
+        2,
+        0
+      ],
+      [
+        "广告",
+        2,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S48",
+    "group": "用户",
+    "title": "三连活跃",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。输出至少连续活跃三天的用户编号。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select distinct uid from (select uid,d,lead(d,2) over(partition by uid order by d) z from a) where z=d+2",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select distinct x.uid from a x join a y on x.uid=y.uid and y.d=x.d+1 join a z on x.uid=z.uid and z.d=x.d+2",
+    "expected": [
+      [
+        1
+      ],
+      [
+        3
+      ]
+    ]
+  },
+  {
+    "id": "S49",
+    "group": "用户",
+    "title": "连续活跃段数",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。对活跃过的用户输出用户、连续活跃段数，孤立一天也算一段。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select uid,count(distinct g) from (select uid,d-row_number() over(partition by uid order by d) g from a) group by uid",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select x.uid,count(*) from a x left join a y on x.uid=y.uid and y.d=x.d-1 where y.d is null group by x.uid",
+    "expected": [
+      [
+        1,
+        3
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        5,
+        1
+      ],
+      [
+        6,
+        1
+      ],
+      [
+        7,
+        1
+      ]
+    ]
+  },
+  {
+    "id": "S50",
+    "group": "用户",
+    "title": "间隔召回",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。上次活跃与本次相距至少三天视为召回。输出所有召回的用户、召回日。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select uid,d from a qualify d-lag(d) over(partition by uid order by d)>=3",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select x.uid,x.d from a x join a y on x.uid=y.uid and y.d<x.d group by x.uid,x.d having x.d-max(y.d)>=3",
+    "expected": [
+      [
+        1,
+        5
+      ],
+      [
+        2,
+        8
+      ],
+      [
+        3,
+        9
+      ]
+    ]
+  },
+  {
+    "id": "S51",
+    "group": "用户",
+    "title": "重复埋点",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。输出存在重复日志的用户、日、多出的行数。",
+    "sql": "select uid,d,count(*)-1 from log5 group by uid,d having count(*)>1",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select uid,d,count(*) from (select uid,d,row_number() over(partition by uid,d) n from log5) where n>1 group by uid,d",
+    "expected": [
+      [
+        1,
+        1,
+        1
+      ]
+    ]
+  },
+  {
+    "id": "S52",
+    "group": "用户",
+    "title": "活跃补零",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。输出第 0 至 10 日每天的日期序号、去重活跃人数，缺失补零。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select r.i,count(uid) from range(11) r(i) left join a on r.i=a.d group by r.i",
+    "alternative": "select i,(select count(distinct uid) from log5 where d=i) from range(0,11) r(i)",
+    "expected": [
+      [
+        8,
+        2
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        9,
+        2
+      ],
+      [
+        5,
+        2
+      ],
+      [
+        10,
+        1
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        6,
+        1
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        7,
+        1
+      ]
+    ]
+  },
+  {
+    "id": "S53",
+    "group": "用户",
+    "title": "新老客拆分",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。对每个有活跃的日期输出日、注册当日活跃人数、老客活跃人数。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select d,sum(if(d=reg,1,0)),sum(if(d>reg,1,0)) from a group by d",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select d,count(*) filter(where d=reg),count(*)-count(*) filter(where d=reg) from a group by d",
+    "expected": [
+      [
+        0,
+        1,
+        0
+      ],
+      [
+        1,
+        1,
+        2
+      ],
+      [
+        2,
+        0,
+        2
+      ],
+      [
+        3,
+        0,
+        2
+      ],
+      [
+        4,
+        0,
+        1
+      ],
+      [
+        5,
+        0,
+        2
+      ],
+      [
+        6,
+        0,
+        1
+      ],
+      [
+        7,
+        0,
+        1
+      ],
+      [
+        8,
+        1,
+        1
+      ],
+      [
+        9,
+        0,
+        2
+      ],
+      [
+        10,
+        1,
+        0
+      ]
+    ]
+  },
+  {
+    "id": "S54",
+    "group": "用户",
+    "title": "渠道活跃冠军",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。每个有活跃的渠道取活跃天数最多的人，含并列，输出渠道、用户、天数。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select channel,uid,count(*) n from a group by channel,uid qualify dense_rank() over(partition by channel order by n desc)=1",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select channel,uid,n from (select channel,uid,count(*) n from a group by channel,uid) qualify n=max(n) over(partition by channel)",
+    "expected": [
+      [
+        "自然",
+        3,
+        5
+      ],
+      [
+        "广告",
+        1,
+        5
+      ]
+    ]
+  },
+  {
+    "id": "S55",
+    "group": "用户",
+    "title": "首周内再次访问",
+    "prompt": "cohort5 / log5 · reg 为注册日，d 为活跃日，日志会重复。观察到第 10 日结束。注册后完整观察至第六天、注册当日活跃且第 1–6 日至少再活跃一次，输出用户编号。",
+    "sql": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select uid from a where reg<=4 and d=reg intersect select uid from a where d-reg between 1 and 6",
+    "alternative": "with a as (select distinct uid,channel,reg,d from log5 join cohort5 using(uid)) select uid from a where reg+6<=10 and d<=reg+6 group by uid having min(d)=min(reg) and count(*)>1",
+    "expected": [
+      [
+        1
+      ],
+      [
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S56",
+    "group": "转化",
+    "title": "会话时长",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。每个 sid 输出会话号、末次与首次事件之间的分钟差。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5) select sid,max(m)-min(m) from e group by sid",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5) select distinct sid,max(m) over(partition by sid)-min(m) over(partition by sid) from e",
+    "expected": [
+      [
+        1,
+        4
+      ],
+      [
+        2,
+        0
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        4,
+        9
+      ],
+      [
+        5,
+        4
+      ],
+      [
+        6,
+        0
+      ]
+    ]
+  },
+  {
+    "id": "S57",
+    "group": "转化",
+    "title": "只看未点",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。输出有浏览记录但没有点击的会话号。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5) select sid from e where action='view' except select sid from e where action='click'",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select sid from f where v is not null and c is null",
+    "expected": [
+      [
+        5
+      ],
+      [
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S58",
+    "group": "转化",
+    "title": "点击到支付",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。用首次事件判断。输出首次点击早于首次支付的会话号、两者相隔分钟。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select sid,b-c from f where b>c",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5) select sid,min(m) filter(where action='pay')-min(m) filter(where action='click') z from e group by sid having z>0",
+    "expected": [
+      [
+        1,
+        3
+      ],
+      [
+        4,
+        7
+      ]
+    ]
+  },
+  {
+    "id": "S59",
+    "group": "转化",
+    "title": "五分钟支付",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。输出首次浏览后 1 至 5 分钟内至少支付一次的会话号。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select distinct f.sid from f join e using(sid) where action='pay' and m-v between 1 and 5",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select sid from f where exists(select 1 from e where e.sid=f.sid and action='pay' and m>v and m<=v+5)",
+    "expected": [
+      [
+        1
+      ],
+      [
+        3
+      ]
+    ]
+  },
+  {
+    "id": "S60",
+    "group": "转化",
+    "title": "跨会话用户",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。输出有多次会话的用户、会话数。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5) select uid,count(distinct sid) n from e group by uid having n>1",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select uid,count(*) from f group by uid having min(sid)<>max(sid)",
+    "expected": [
+      [
+        1,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S61",
+    "group": "转化",
+    "title": "严格首触漏斗",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。输出浏览会话数、首次浏览早于首次点击的会话数、三步首次事件严格递增的会话数。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select count(v),count(*) filter(where c>v),count(*) filter(where c>v and b>c) from f",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select sum(if(v is null,0,1)),sum(if(v<c,1,0)),sum(if(v<c and c<b,1,0)) from f",
+    "expected": [
+      [
+        6,
+        3,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S62",
+    "group": "转化",
+    "title": "支付早于点击",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。找出支付过但首次支付时尚无更早点击的会话号。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select sid from f where b is not null and (c is null or c>=b)",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select sid from f where b is not null except select sid from f where c<b",
+    "expected": [
+      [
+        3
+      ]
+    ]
+  },
+  {
+    "id": "S63",
+    "group": "转化",
+    "title": "重复支付行为",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。按不同分钟计次，输出有多次支付行为的会话号及次数。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5) select sid,count(distinct m) n from e where action='pay' group by sid having n>1",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5) select sid,count(*) n from (select distinct sid,m from e where action='pay') group by sid having n>=2",
+    "expected": [
+      [
+        4,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S64",
+    "group": "转化",
+    "title": "首次浏览延迟",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。在点击晚于浏览的会话中输出用户、平均首次点击等待分钟数。最终非整数结果四舍五入保留四位。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select uid,round(avg(c-v),4) from f where c>v group by uid",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid) select uid,round(sum(c-v)/count(*),4) from f where v<c group by uid",
+    "expected": [
+      [
+        1,
+        1.0
+      ],
+      [
+        2,
+        5.0
+      ],
+      [
+        3,
+        1.0
+      ]
+    ]
+  },
+  {
+    "id": "S65",
+    "group": "转化",
+    "title": "同分钟多行为",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。输出同分钟出现不同动作的会话号和分钟。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5) select sid,m from e group by sid,m having count(distinct action)>1",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5) select distinct x.sid,x.m from e x join e y on x.sid=y.sid and x.m=y.m where x.action<>y.action",
+    "expected": [
+      [
+        6,
+        3
+      ]
+    ]
+  },
+  {
+    "id": "S66",
+    "group": "转化",
+    "title": "末次会话流失",
+    "prompt": "touch5 · uid 表示用户，sid 表示全局唯一会话，minute_no 是分钟。view / click / pay 表示浏览、点击、支付，日志可能重复。每名用户按最早事件分钟最大的会话作为末次，同分取 sid 大者。输出末次未支付的用户编号。",
+    "sql": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid), z as(select uid,sid,min(m) t from e group by uid,sid qualify row_number() over(partition by uid order by t desc,sid desc)=1) select uid from z join f using(uid,sid) where b is null",
+    "alternative": "with e as (select uid,sid,minute_no m,action from touch5), f as (select uid,sid,min(if(action='view',m,null)) v,min(if(action='click',m,null)) c,min(if(action='pay',m,null)) b from e group by uid,sid), z as(select uid,sid,min(m) t from e group by uid,sid) select x.uid from z x join f using(uid,sid) where b is null and not exists(select 1 from z y where x.uid=y.uid and (y.t>x.t or y.t=x.t and y.sid>x.sid))",
+    "expected": [
+      [
+        4
+      ],
+      [
+        1
+      ],
+      [
+        5
+      ]
+    ]
+  },
+  {
+    "id": "S67",
+    "group": "实验",
+    "title": "串组检查",
+    "prompt": "exp5 · arm 为组别。在原始表找出同时进入两个实验组的用户编号。",
+    "sql": "select uid from exp5 group by uid having count(distinct arm)>1",
+    "alternative": "select uid from exp5 where arm='A' intersect select uid from exp5 where arm='B'",
+    "expected": [
+      [
+        7
+      ]
+    ]
+  },
+  {
+    "id": "S68",
+    "group": "实验",
+    "title": "重复曝光量",
+    "prompt": "exp5 · arm 为组别。使用原始表，按组输出组名、日志数、重复行数（同组同用户仅保留一行）。",
+    "sql": "select arm,count(*),count(*)-count(distinct uid) from exp5 group by arm",
+    "alternative": "select arm,sum(n),sum(n-1) from (select uid,arm,count(*) n from exp5 group by uid,arm) group by arm",
+    "expected": [
+      [
+        "A",
+        5,
+        1
+      ],
+      [
+        "B",
+        4,
+        0
+      ]
+    ]
+  },
+  {
+    "id": "S69",
+    "group": "实验",
+    "title": "有效样本分流",
+    "prompt": "exp5 · arm 是分组，clicked、bought 分别表示是否点击和购买。有效样本剔除串组用户并按人去重，重复行内容相同。输出组、有效人数、有效人数占全部有效样本的比例。最终非整数结果四舍五入保留四位。",
+    "sql": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select arm,count(*),round(count(*)/sum(count(*)) over(),4) from x group by arm",
+    "alternative": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select arm,count(uid),round(count(uid)/(select count(*) from x),4) from x group by arm",
+    "expected": [
+      [
+        "A",
+        3,
+        0.5
+      ],
+      [
+        "B",
+        3,
+        0.5
+      ]
+    ]
+  },
+  {
+    "id": "S70",
+    "group": "实验",
+    "title": "条件转化",
+    "prompt": "exp5 · arm 是分组，clicked、bought 分别表示是否点击和购买。有效样本剔除串组用户并按人去重，重复行内容相同。按组输出组、点击人数、点击者中的购买比例，分母为零返回空值。最终非整数结果四舍五入保留四位。",
+    "sql": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select arm,sum(clicked),round(sum(clicked*bought)/nullif(sum(clicked),0),4) from x group by arm",
+    "alternative": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select arm,count(*) filter(where clicked=1),round(avg(if(clicked=1,bought,null)),4) from x group by arm",
+    "expected": [
+      [
+        "A",
+        2,
+        0.5
+      ],
+      [
+        "B",
+        2,
+        0.5
+      ]
+    ]
+  },
+  {
+    "id": "S71",
+    "group": "实验",
+    "title": "端内购买率",
+    "prompt": "exp5 · arm 是分组，clicked、bought 分别表示是否点击和购买。有效样本剔除串组用户并按人去重，重复行内容相同。输出组、操作系统、该组该端的购买率。最终非整数结果四舍五入保留四位。",
+    "sql": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select arm,os,round(avg(bought),4) from x group by arm,os",
+    "alternative": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select distinct arm,os,round(sum(bought) over(partition by arm,os)/count(*) over(partition by arm,os),4) from x",
+    "expected": [
+      [
+        "A",
+        "ios",
+        0.0
+      ],
+      [
+        "A",
+        "web",
+        1.0
+      ],
+      [
+        "B",
+        "web",
+        0.0
+      ],
+      [
+        "B",
+        "ios",
+        0.5
+      ]
+    ]
+  },
+  {
+    "id": "S72",
+    "group": "实验",
+    "title": "实验净增量",
+    "prompt": "exp5 · arm 是分组，clicked、bought 分别表示是否点击和购买。有效样本剔除串组用户并按人去重，重复行内容相同。输出一行，B 组购买率减 A 组购买率，单位为百分点。最终非整数结果四舍五入保留四位。",
+    "sql": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select round(100*(avg(if(arm='B',bought,null))-avg(if(arm='A',bought,null))),4) from x",
+    "alternative": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select round(100*((select avg(bought) from x where arm='B')-(select avg(bought) from x where arm='A')),4)",
+    "expected": [
+      [
+        0.0
+      ]
+    ]
+  },
+  {
+    "id": "S73",
+    "group": "实验",
+    "title": "点击未购",
+    "prompt": "exp5 · arm 是分组，clicked、bought 分别表示是否点击和购买。有效样本剔除串组用户并按人去重，重复行内容相同。输出已点击未购买的组别和用户编号。",
+    "sql": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select arm,uid from x where clicked=1 and bought=0",
+    "alternative": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select arm,uid from x where clicked=1 except select arm,uid from x where bought=1",
+    "expected": [
+      [
+        "A",
+        1
+      ],
+      [
+        "B",
+        4
+      ]
+    ]
+  },
+  {
+    "id": "S74",
+    "group": "实验",
+    "title": "购买成本",
+    "prompt": "exp5 / spend5 · arm 是分组，clicked、bought 分别表示是否点击和购买。有效样本剔除串组用户并按人去重，重复行内容相同。spend5 为逐笔成本，cost 为金额，每人都有花费。输出组、有效用户总花费、总花费除以购买人数，分母为零留空。最终非整数结果四舍五入保留四位。",
+    "sql": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select arm,sum(v),round(sum(v)/nullif(sum(bought),0),4) from x join (select uid,sum(cost) v from spend5 group by uid) using(uid) group by arm",
+    "alternative": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select arm,sum(cost),round(sum(cost)/nullif(count(distinct if(bought=1,uid,null)),0),4) from x join spend5 using(uid) group by arm",
+    "expected": [
+      [
+        "A",
+        16,
+        16.0
+      ],
+      [
+        "B",
+        17,
+        17.0
+      ]
+    ]
+  },
+  {
+    "id": "S75",
+    "group": "实验",
+    "title": "高成本用户",
+    "prompt": "exp5 / spend5 · arm 是分组，clicked、bought 分别表示是否点击和购买。有效样本剔除串组用户并按人去重，重复行内容相同。spend5 为逐笔成本，cost 为金额，每人都有花费。合计每人花费，输出高于组内人均花费的组和用户编号。",
+    "sql": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select arm,uid from x join (select uid,sum(cost) v from spend5 group by uid) using(uid) qualify v>avg(v) over(partition by arm)",
+    "alternative": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)), z as(select arm,uid,sum(cost) v from x join spend5 using(uid) group by arm,uid) select arm,uid from z a where v>(select avg(v) from z b where b.arm=a.arm)",
+    "expected": [
+      [
+        "B",
+        3
+      ],
+      [
+        "A",
+        1
+      ]
+    ]
+  },
+  {
+    "id": "S76",
+    "group": "实验",
+    "title": "双端覆盖",
+    "prompt": "exp5 · arm 是分组，clicked、bought 分别表示是否点击和购买。有效样本剔除串组用户并按人去重，重复行内容相同。按端输出操作系统、A 有效人数、B 有效人数，缺失为零。",
+    "sql": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select os,sum(if(arm='A',1,0)),sum(if(arm='B',1,0)) from x group by os",
+    "alternative": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select os,count(*) filter(where arm='A'),count(*) filter(where arm='B') from x group by os",
+    "expected": [
+      [
+        "web",
+        1,
+        1
+      ],
+      [
+        "ios",
+        2,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S77",
+    "group": "实验",
+    "title": "组内消费集中度",
+    "prompt": "exp5 / spend5 · arm 是分组，clicked、bought 分别表示是否点击和购买。有效样本剔除串组用户并按人去重，重复行内容相同。spend5 为逐笔成本，cost 为金额，每人都有花费。输出组、组内最高个人总花费占该组总花费的比例。最终非整数结果四舍五入保留四位。",
+    "sql": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)), s as(select uid,sum(cost) v from spend5 group by uid) select arm,round(max(v)/sum(v),4) from x join s using(uid) group by arm",
+    "alternative": "with x as (select distinct * from exp5 where uid in (select uid from exp5 group by uid having count(distinct arm)=1)) select distinct arm,round(max(sum(cost)) over(partition by arm)/sum(sum(cost)) over(partition by arm),4) from x join spend5 using(uid) group by uid,arm",
+    "expected": [
+      [
+        "A",
+        0.625
+      ],
+      [
+        "B",
+        0.5882
+      ]
+    ]
+  },
+  {
+    "id": "S78",
+    "group": "门店",
+    "title": "城市成交率",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。输出城市、总成交次数除以总进店次数。最终非整数结果四舍五入保留四位。",
+    "sql": "select city,round(sum(deals)/sum(visitors),4) from shop5 group by city",
+    "alternative": "select distinct city,round(sum(deals) over(partition by city)/sum(visitors) over(partition by city),4) from shop5",
+    "expected": [
+      [
+        "北京",
+        0.1189
+      ],
+      [
+        "杭州",
+        0.1478
+      ]
+    ]
+  },
+  {
+    "id": "S79",
+    "group": "门店",
+    "title": "无客流日",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。输出所有门店、进店数为零的天数，包括没有这类日期的门店。",
+    "sql": "select store,count(*) filter(where visitors=0) from shop5 group by store",
+    "alternative": "select store,sum(if(visitors=0,1,0)) from shop5 group by store",
+    "expected": [
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        0
+      ],
+      [
+        3,
+        0
+      ],
+      [
+        4,
+        0
+      ]
+    ]
+  },
+  {
+    "id": "S80",
+    "group": "门店",
+    "title": "单日跌幅",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。输出营收低于前一天的门店、日、减少的金额（正数）。",
+    "sql": "select store,d,lag(revenue) over(partition by store order by d)-revenue diff from shop5 qualify diff>0",
+    "alternative": "select a.store,a.d,b.revenue-a.revenue from shop5 a join shop5 b on a.store=b.store and a.d=b.d+1 where a.revenue<b.revenue",
+    "expected": [
+      [
+        4,
+        3,
+        20
+      ],
+      [
+        4,
+        6,
+        20
+      ],
+      [
+        3,
+        3,
+        20
+      ],
+      [
+        3,
+        6,
+        20
+      ],
+      [
+        2,
+        3,
+        20
+      ],
+      [
+        2,
+        6,
+        20
+      ],
+      [
+        1,
+        3,
+        30
+      ],
+      [
+        1,
+        6,
+        20
+      ]
+    ]
+  },
+  {
+    "id": "S81",
+    "group": "门店",
+    "title": "三日移动成交",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。从第3日开始按店输出门店、日、当日及前两日的总成交数。",
+    "sql": "select store,d,sum(deals) over(partition by store order by d rows between 2 preceding and current row) from shop5 qualify d>=3",
+    "alternative": "select a.store,a.d,sum(b.deals) from shop5 a join shop5 b on a.store=b.store and b.d between a.d-2 and a.d where a.d>=3 group by a.store,a.d",
+    "expected": [
+      [
+        4,
+        3,
+        15
+      ],
+      [
+        4,
+        4,
+        15
+      ],
+      [
+        4,
+        5,
+        15
+      ],
+      [
+        4,
+        6,
+        15
+      ],
+      [
+        4,
+        7,
+        15
+      ],
+      [
+        2,
+        3,
+        9
+      ],
+      [
+        2,
+        4,
+        9
+      ],
+      [
+        2,
+        5,
+        9
+      ],
+      [
+        2,
+        6,
+        9
+      ],
+      [
+        2,
+        7,
+        9
+      ],
+      [
+        3,
+        3,
+        12
+      ],
+      [
+        3,
+        4,
+        12
+      ],
+      [
+        3,
+        5,
+        12
+      ],
+      [
+        3,
+        6,
+        12
+      ],
+      [
+        3,
+        7,
+        12
+      ],
+      [
+        1,
+        3,
+        5
+      ],
+      [
+        1,
+        4,
+        5
+      ],
+      [
+        1,
+        5,
+        5
+      ],
+      [
+        1,
+        6,
+        6
+      ],
+      [
+        1,
+        7,
+        6
+      ]
+    ]
+  },
+  {
+    "id": "S82",
+    "group": "门店",
+    "title": "城市营收占比",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。全周输出每家店编号、该店在所在城市营收中的占比。最终非整数结果四舍五入保留四位。",
+    "sql": "select store,round(sum(revenue)/sum(sum(revenue)) over(partition by city),4) from shop5 group by city,store",
+    "alternative": "select store,round(sum(revenue)/v,4) from shop5 join (select city,sum(revenue) v from shop5 group by city) using(city) group by store,v",
+    "expected": [
+      [
+        3,
+        0.4444
+      ],
+      [
+        2,
+        0.6176
+      ],
+      [
+        4,
+        0.5556
+      ],
+      [
+        1,
+        0.3824
+      ]
+    ]
+  },
+  {
+    "id": "S83",
+    "group": "门店",
+    "title": "周末贡献",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。第 6、7 日为周末，输出门店、周末营收占该店全周比例。最终非整数结果四舍五入保留四位。",
+    "sql": "select store,round(sum(if(d>=6,revenue,0))/sum(revenue),4) from shop5 group by store",
+    "alternative": "select store,round(1-sum(revenue) filter(where d<=5)/sum(revenue),4) from shop5 group by store",
+    "expected": [
+      [
+        1,
+        0.2308
+      ],
+      [
+        2,
+        0.2381
+      ],
+      [
+        3,
+        0.25
+      ],
+      [
+        4,
+        0.2571
+      ]
+    ]
+  },
+  {
+    "id": "S84",
+    "group": "门店",
+    "title": "客流峰值日期",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。逐店取最高进店量首次出现的日，输出门店、日期序号。",
+    "sql": "select store,d from shop5 qualify row_number() over(partition by store order by visitors desc,d)=1",
+    "alternative": "select store,min(d) from shop5 join (select store,max(visitors) visitors from shop5 group by store) using(store,visitors) group by store",
+    "expected": [
+      [
+        4,
+        3
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        1,
+        6
+      ],
+      [
+        2,
+        3
+      ]
+    ]
+  },
+  {
+    "id": "S85",
+    "group": "门店",
+    "title": "成交波动幅度",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。按店输出门店、单日成交数极差。",
+    "sql": "select store,max(deals)-min(deals) from shop5 group by store",
+    "alternative": "select distinct store,max(deals) over(partition by store)-min(deals) over(partition by store) from shop5",
+    "expected": [
+      [
+        1,
+        3
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        4,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S86",
+    "group": "门店",
+    "title": "城内第二档",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。按全周进店量降序取各城第二个不同总量对应的所有门店。输出城市、门店、进店总量。",
+    "sql": "select city,store,sum(visitors) n from shop5 group by city,store qualify dense_rank() over(partition by city order by n desc)=2",
+    "alternative": "with z as(select city,store,sum(visitors) n from shop5 group by city,store) select city,store,n from z a where (select count(distinct b.n) from z b where a.city=b.city and b.n>a.n)=1",
+    "expected": [
+      [
+        "杭州",
+        1,
+        70
+      ],
+      [
+        "北京",
+        3,
+        230
+      ]
+    ]
+  },
+  {
+    "id": "S87",
+    "group": "门店",
+    "title": "日均店效",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。仅将进店人数大于零视作营业，按城市输出城市、每个营业店日的平均营收。最终非整数结果四舍五入保留四位。",
+    "sql": "select city,round(avg(revenue),4) from shop5 where visitors>0 group by city",
+    "alternative": "select city,round(sum(if(visitors>0,revenue,0))/sum(if(visitors>0,1,0)),4) from shop5 group by city",
+    "expected": [
+      [
+        "北京",
+        45.0
+      ],
+      [
+        "杭州",
+        26.1538
+      ]
+    ]
+  },
+  {
+    "id": "S88",
+    "group": "门店",
+    "title": "同城领先天数",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。输出门店、当日营收严格高于本城当日店均营收的天数，含零天。",
+    "sql": "select store,sum(if(revenue>m,1,0)) from (select *,avg(revenue) over(partition by city,d) m from shop5) group by store",
+    "alternative": "select store,count(*) filter(where revenue>m) from shop5 join (select city,d,avg(revenue) m from shop5 group by city,d) using(city,d) group by store",
+    "expected": [
+      [
+        1,
+        0
+      ],
+      [
+        2,
+        7
+      ],
+      [
+        3,
+        0
+      ],
+      [
+        4,
+        7
+      ]
+    ]
+  },
+  {
+    "id": "S89",
+    "group": "门店",
+    "title": "周内半程节点",
+    "prompt": "shop5 · 每店每天一行，d 为日序号，visitors、deals、revenue 为进店次数、成交次数和营收。对各店输出门店、累计营收首次达到全周一半的日期序号。",
+    "sql": "select store,min(d) from (select *,sum(revenue) over(partition by store order by d) v,sum(revenue) over(partition by store) t from shop5) where v*2>=t group by store",
+    "alternative": "select a.store,min(a.d) from shop5 a where (select sum(b.revenue) from shop5 b where b.store=a.store and b.d<=a.d)*2>=(select sum(c.revenue) from shop5 c where c.store=a.store) group by a.store",
+    "expected": [
+      [
+        1,
+        4
+      ],
+      [
+        2,
+        4
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        4,
+        4
+      ]
+    ]
+  },
+  {
+    "id": "S90",
+    "group": "求职分析",
+    "title": "投递转化",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。按方向输出方向、投递量、通过筛选数、面试数、录用数。",
+    "sql": "select role_name,count(*),count(screen),count(interview),count(offer_day) from jobs5 group by role_name",
+    "alternative": "select role_name,count(id),sum(if(screen is null,0,1)),sum(if(interview is null,0,1)),sum(if(offer_day is null,0,1)) from jobs5 group by role_name",
+    "expected": [
+      [
+        "BA",
+        4,
+        3,
+        2,
+        1
+      ],
+      [
+        "DA",
+        4,
+        3,
+        2,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S91",
+    "group": "求职分析",
+    "title": "筛选等待",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。只考虑通过筛选的记录，按方向输出方向、从投递到通过筛选的平均天数。最终非整数结果四舍五入保留四位。",
+    "sql": "select role_name,round(avg(screen-sent),4) from jobs5 group by role_name",
+    "alternative": "select role_name,round(sum(screen-sent)/count(screen),4) from jobs5 where screen is not null group by role_name",
+    "expected": [
+      [
+        "BA",
+        1.0
+      ],
+      [
+        "DA",
+        1.3333
+      ]
+    ]
+  },
+  {
+    "id": "S92",
+    "group": "求职分析",
+    "title": "录用周期",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。只看录用记录，按城市输出城市、投递至录用的天数中位数。最终非整数结果四舍五入保留四位。",
+    "sql": "select city,median(offer_day-sent) from jobs5 where offer_day is not null group by city",
+    "alternative": "select distinct city,median(offer_day-sent) over(partition by city) from jobs5 where offer_day is not null",
+    "expected": [
+      [
+        "京",
+        3.0
+      ],
+      [
+        "沪",
+        5.0
+      ]
+    ]
+  },
+  {
+    "id": "S93",
+    "group": "求职分析",
+    "title": "成熟投递两日通过率",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。按方向输出方向、投递满两天的数量、其中在投递当天至两日内通过筛选的比例。最终非整数结果四舍五入保留四位。",
+    "sql": "select role_name,count(*),round(avg(if(screen<=sent+2,1,0)),4) from jobs5 where sent<=8 group by role_name",
+    "alternative": "select role_name,count(id),round(count(*) filter(where screen-sent between 0 and 2)/count(*),4) from jobs5 where sent+2<=10 group by role_name",
+    "expected": [
+      [
+        "DA",
+        4,
+        0.75
+      ],
+      [
+        "BA",
+        3,
+        0.6667
+      ]
+    ]
+  },
+  {
+    "id": "S94",
+    "group": "求职分析",
+    "title": "面试后未录用",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。输出已面试但尚无录用记录的编号、距面试天数。",
+    "sql": "select id,10-interview from jobs5 where interview is not null and offer_day is null",
+    "alternative": "select id,10-interview from jobs5 where interview is not null except select id,10-interview from jobs5 where offer_day is not null",
+    "expected": [
+      [
+        4,
+        4
+      ]
+    ]
+  },
+  {
+    "id": "S95",
+    "group": "求职分析",
+    "title": "投递密度",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。输出同时投递了两种方向的日序号。",
+    "sql": "select sent from jobs5 group by sent having count(distinct role_name)=2",
+    "alternative": "select sent from jobs5 where role_name='DA' intersect select sent from jobs5 where role_name='BA'",
+    "expected": [
+      [
+        1
+      ],
+      [
+        4
+      ]
+    ]
+  },
+  {
+    "id": "S96",
+    "group": "求职分析",
+    "title": "首个录用",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。每个有录用的方向输出方向、最早录用的投递编号，若同日则取编号最小者。",
+    "sql": "select role_name,id from jobs5 where offer_day is not null qualify row_number() over(partition by role_name order by offer_day,id)=1",
+    "alternative": "select role_name,min(id) from jobs5 join (select role_name,min(offer_day) offer_day from jobs5 group by role_name) using(role_name,offer_day) group by role_name",
+    "expected": [
+      [
+        "DA",
+        1
+      ],
+      [
+        "BA",
+        6
+      ]
+    ]
+  },
+  {
+    "id": "S97",
+    "group": "求职分析",
+    "title": "跨城方向覆盖",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。每个方向输出方向、有投递记录的城市数、有录用记录的城市数。",
+    "sql": "select role_name,count(distinct city),count(distinct if(offer_day is not null,city,null)) from jobs5 group by role_name",
+    "alternative": "select role_name,count(*),sum(n) from (select city,role_name,max(if(offer_day is null,0,1)) n from jobs5 group by city,role_name) group by role_name",
+    "expected": [
+      [
+        "DA",
+        2,
+        1
+      ],
+      [
+        "BA",
+        2,
+        1
+      ]
+    ]
+  },
+  {
+    "id": "S98",
+    "group": "求职分析",
+    "title": "未筛选积压",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。输出有未通过筛选记录的城市及其中最久已等待天数（从投递起算）。",
+    "sql": "select city,10-min(sent) from jobs5 where screen is null group by city",
+    "alternative": "select distinct city,max(10-sent) over(partition by city) from jobs5 where screen is null",
+    "expected": [
+      [
+        "沪",
+        9
+      ],
+      [
+        "京",
+        5
+      ]
+    ]
+  },
+  {
+    "id": "S99",
+    "group": "求职分析",
+    "title": "每日在途量",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。第 1 至 10 日每天结束时，输出日期序号、已投递且当时还未通过筛选的条数，含零。",
+    "sql": "select d,count(id) from range(1,11) x(d) left join jobs5 on sent<=d and (screen is null or screen>d) group by d",
+    "alternative": "select d,(select count(*) from jobs5 where sent<=d)-(select count(*) from jobs5 where screen<=d) from range(1,11) x(d)",
+    "expected": [
+      [
+        9,
+        3
+      ],
+      [
+        5,
+        2
+      ],
+      [
+        10,
+        2
+      ],
+      [
+        7,
+        2
+      ],
+      [
+        8,
+        2
+      ],
+      [
+        6,
+        2
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        2,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "S100",
+    "group": "求职分析",
+    "title": "录用转化差",
+    "prompt": "jobs5 · 每行一次投递。role_name 为 DA 或 BA。sent、screen、interview、offer_day 为投递、通过筛选、面试、录用日，空值表示尚未发生。观察至第 10 日。输出一行，DA 与 BA 的面试后录用率之差（DA 减 BA，单位为百分点）。最终非整数结果四舍五入保留四位。",
+    "sql": "select round(100*(avg(if(role_name='DA',v,null))-avg(if(role_name='BA',v,null))),4) from (select role_name,if(offer_day is null,0,1) v from jobs5 where interview is not null)",
+    "alternative": "with z as(select role_name,count(offer_day)/count(interview) v from jobs5 group by role_name) select round(100*(a.v-b.v),4) from z a cross join z b where a.role_name='DA' and b.role_name='BA'",
+    "expected": [
+      [
+        50.0
+      ]
+    ]
+  }
+]

@@ -1,0 +1,81 @@
+[
+  {
+    "id": "S21",
+    "title": "同日多单率",
+    "prompt": "checkout · 原创模拟题。只计 status='paid' 的订单，oid 唯一。按自然月编号 m、月内日 d 输出 m、d、当日下单至少两次的用户占当天支付用户的比例。仅输出有支付的日。比例用 0–1 小数，四舍五入到四位。",
+    "sql": "with x as (select m,d,uid,count(*) n from checkout where status='paid' group by m,d,uid) select m,d,round(avg(if(n>=2,1,0)),4) from x group by m,d order by m,d",
+    "alternative": "with x as (select *,count(*) over(partition by m,d,uid) n from checkout where status='paid') select m,d,round(count(distinct if(n>1,uid,null))/count(distinct uid),4) from x group by m,d order by m,d",
+    "expected": [
+      [
+        1,
+        1,
+        0
+      ],
+      [
+        1,
+        5,
+        0
+      ],
+      [
+        1,
+        31,
+        0.5
+      ],
+      [
+        2,
+        1,
+        0
+      ],
+      [
+        3,
+        5,
+        0
+      ]
+    ]
+  },
+  {
+    "id": "S22",
+    "title": "次月复购率",
+    "prompt": "checkout · 原创模拟题。只计 status='paid' 的订单，oid 唯一。m 为连续自然月序号。输出每个有支付的 m 和当月支付用户中次月也支付的比例，用户去重，最后一个支付月比例为 NULL。比例用 0–1 小数，四舍五入到四位。",
+    "sql": "with x as (select distinct m,uid from checkout where status='paid') select a.m,if(a.m=(select max(m) from x),null,round(count(b.uid)/count(*),4)) from x a left join x b on a.uid=b.uid and b.m=a.m+1 group by a.m order by a.m",
+    "alternative": "with x as (select distinct uid,m from checkout where status='paid'),y as (select m,max(m) over() last_m,lead(m) over(partition by uid order by m) nxt from x) select m,round(avg(if(m=last_m,null,if(nxt=m+1,1,0))),4) from y group by m order by m",
+    "expected": [
+      [
+        1,
+        0.3333
+      ],
+      [
+        2,
+        0
+      ],
+      [
+        3,
+        null
+      ]
+    ]
+  },
+  {
+    "id": "S23",
+    "title": "用户客单价分布",
+    "prompt": "checkout · 原创模拟题。只计 status='paid' 的订单，oid 唯一。按全期每位用户的平均支付订单金额分为 [0,50)、[50,100)、[100,+∞) 三档。输出档位下界、用户数、占全部支付用户的比例，空档补零。比例用 0–1 小数，四舍五入到四位。",
+    "sql": "with x as (select uid,avg(amount) a from checkout where status='paid' group by uid),y as (select uid,case when a<50 then 0 when a<100 then 50 else 100 end k from x) select b.k,count(y.uid),round(count(y.uid)/(select count(*) from x),4) from (values(0),(50),(100)) b(k) left join y on y.k=b.k group by b.k order by b.k",
+    "alternative": "with x as (select uid,sum(amount)/count(*) a from checkout where status='paid' group by uid) select k,sum(if(a>=k and (k=100 or a<k+50),1,0)),round(avg(if(a>=k and (k=100 or a<k+50),1,0)),4) from (values(0),(50),(100)) b(k) cross join x group by k order by k",
+    "expected": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        50,
+        3,
+        1
+      ],
+      [
+        100,
+        0,
+        0
+      ]
+    ]
+  }
+]

@@ -1,0 +1,106 @@
+[
+  {
+    "company": "百度",
+    "url": "https://www.sohu.com/a/475876898_121124376",
+    "checked": "2026-12-26",
+    "kind": "面经",
+    "role": "DA",
+    "skills": [
+      "实验",
+      "统计"
+    ],
+    "evidence": "公开文章",
+    "sha": "article0",
+    "fp": []
+  },
+  {
+    "company": "腾讯",
+    "url": "https://www.sohu.com/a/511715610_121124376",
+    "checked": "2026-12-26",
+    "kind": "面经",
+    "role": "DA",
+    "skills": [
+      "实验",
+      "SQL",
+      "统计"
+    ],
+    "evidence": "公开文章",
+    "sha": "article2",
+    "fp": []
+  },
+  {
+    "company": "腾讯",
+    "url": "https://www.sohu.com/a/544877655_121124376",
+    "checked": "2026-12-26",
+    "kind": "面经",
+    "role": "DA",
+    "skills": [
+      "异动归因",
+      "指标",
+      "SQL"
+    ],
+    "evidence": "公开文章",
+    "sha": "article3",
+    "fp": []
+  },
+  {
+    "company": "拼多多",
+    "url": "https://www.sohu.com/a/620614281_121124376",
+    "checked": "2026-12-26",
+    "kind": "题型汇编",
+    "role": "DA",
+    "skills": [
+      "统计",
+      "留存",
+      "实验"
+    ],
+    "evidence": "公开文章",
+    "sha": "article7",
+    "fp": []
+  },
+  {
+    "company": "字节跳动",
+    "url": "https://www.sohu.com/a/491941896_121124376",
+    "checked": "2026-12-26",
+    "kind": "面经",
+    "role": "DA",
+    "skills": [
+      "实验",
+      "用户增长",
+      "指标"
+    ],
+    "evidence": "公开文章",
+    "sha": "article10",
+    "fp": []
+  },
+  {
+    "company": "字节跳动",
+    "url": "https://www.sohu.com/a/850125399_121124376",
+    "checked": "2026-12-26",
+    "kind": "面经",
+    "role": "DA",
+    "skills": [
+      "漏斗",
+      "留存",
+      "窗口函数"
+    ],
+    "evidence": "公开文章",
+    "sha": "article11",
+    "fp": []
+  },
+  {
+    "company": "字节跳动",
+    "url": "https://www.sohu.com/a/474168327_121124376",
+    "checked": "2026-12-26",
+    "kind": "面经",
+    "role": "DA",
+    "skills": [
+      "留存",
+      "指标",
+      "实验"
+    ],
+    "evidence": "公开文章",
+    "sha": "article12",
+    "fp": []
+  }
+]

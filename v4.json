@@ -1,0 +1,139 @@
+[
+  {
+    "id": "S24",
+    "title": "渠道次留",
+    "prompt": "acquisition · 字节跳动专项原创模拟。每人一行，reg 为注册日，returned 为次日回访标记。观察至第 34 日结束，只统计已满次日的用户，输出渠道、成熟人数、次留率。 比例或均值如有，保留四位小数。",
+    "sql": "select channel,count(*),round(avg(returned),4) from acquisition where reg<34 group by channel",
+    "alternative": "select channel,count(uid),round(sum(returned)/count(uid),4) from acquisition where reg<=33 group by channel",
+    "expected": [
+      [
+        "A",
+        2,
+        0.5
+      ],
+      [
+        "B",
+        1,
+        1
+      ]
+    ],
+    "wrong": "select channel,count(*),round(avg(returned),4) from acquisition where reg<=34 group by channel"
+  },
+  {
+    "id": "S25",
+    "title": "同店净变化",
+    "prompt": "outlets · 美团专项原创模拟。w=0 为基期，1 为本期。每店每期最多一行。只保留两期都营业（opened=1）的店，输出店号、本期减基期的交易额。 比例或均值如有，保留四位小数。",
+    "sql": "select store,sum(if(w=1,gmv,-gmv)) from outlets where opened=1 group by store having count(*)=2",
+    "alternative": "select a.store,b.gmv-a.gmv from outlets a join outlets b on a.store=b.store where a.w=0 and b.w=1 and a.opened=1 and b.opened=1",
+    "expected": [
+      [
+        1,
+        -10
+      ]
+    ],
+    "wrong": "select store,sum(if(w=1,gmv,-gmv)) from outlets  group by store having count(*)=2"
+  },
+  {
+    "id": "S26",
+    "title": "亏损商品筛查",
+    "prompt": "campaign · 阿里专项原创模拟。逐笔贡献利润为 gmv 减去成本 cost、券 coupon、运费 shipping。按商品汇总，仅输出总贡献严格为负的 sku、总贡献利润。 比例或均值如有，保留四位小数。",
+    "sql": "select sku,sum(gmv-cost-coupon-shipping) p from campaign group by sku having p<0",
+    "alternative": "with x as(select sku,sum(gmv)-sum(cost)-sum(coupon)-sum(shipping) p from campaign group by sku) select * from x where p<0",
+    "expected": [
+      [
+        "a",
+        -10
+      ]
+    ],
+    "wrong": "select sku,sum(gmv-cost-coupon-shipping) p from campaign group by sku having p<=0"
+  },
+  {
+    "id": "S27",
+    "title": "履约时效达标率",
+    "prompt": "parcels · 京东专项原创模拟。截至第 7 日结束，按仓库 hub 仅统计承诺日 promised 已到的订单。送达日 delivered 为空或晚于承诺日均为未达标。输出仓库、到期单量、达标率。 比例或均值如有，保留四位小数。",
+    "sql": "select hub,count(*),round(avg(if(delivered<=promised,1,0)),4) from parcels where promised<=7 group by hub",
+    "alternative": "select hub,count(oid),round(count(*) filter(where delivered<=promised)/count(*),4) from parcels where promised<8 group by hub",
+    "expected": [
+      [
+        "东",
+        2,
+        0.5
+      ],
+      [
+        "西",
+        1,
+        0
+      ]
+    ],
+    "wrong": "select hub,count(*),round(avg(if(delivered<promised,1,0)),4) from parcels where promised<=7 group by hub"
+  },
+  {
+    "id": "S28",
+    "title": "实验双指标",
+    "prompt": "trial · 腾讯专项原创模拟。每人只参加一组，重复日志完全相同。按用户去重，输出组别 arm、点击用户比例、次留率。clicked 与 retained 分别为点击、次留的 0/1 标记。 比例或均值如有，保留四位小数。",
+    "sql": "select arm,round(avg(clicked),4),round(avg(retained),4) from (select distinct * from trial) group by arm",
+    "alternative": "select arm,round(count(distinct if(clicked=1,uid,null))/count(distinct uid),4),round(count(distinct if(retained=1,uid,null))/count(distinct uid),4) from trial group by arm",
+    "expected": [
+      [
+        "A",
+        0.5,
+        1
+      ],
+      [
+        "B",
+        1,
+        0.5
+      ]
+    ],
+    "wrong": "select arm,round(avg(clicked),4),round(avg(retained),4) from (select  * from trial) group by arm"
+  },
+  {
+    "id": "S29",
+    "title": "首购后 30 天复购",
+    "prompt": "rebuy · 拼多多专项原创模拟。每行一笔支付，d 为日序号，观察至第 34 日结束。首购后第 1–30 天再次支付算复购。输出有完整窗口的首购买家数、其中复购买家数、复购率。 比例或均值如有，保留四位小数。",
+    "sql": "with x as(select uid,min(d) f from rebuy group by uid having min(d)<=4), y as(select distinct x.uid from x join rebuy b on b.uid=x.uid where b.d between f+1 and f+30) select count(*),count(y.uid),round(count(y.uid)/count(*),4) from x left join y using(uid)",
+    "alternative": "with x as(select *,min(d) over(partition by uid) f from rebuy),y as(select uid,max(if(d-f between 1 and 30,1,0)) v from x where f+30<=34 group by uid) select count(*),sum(v),round(avg(v),4) from y",
+    "expected": [
+      [
+        3,
+        1,
+        0.3333
+      ]
+    ],
+    "wrong": "with x as(select uid,min(d) f from rebuy group by uid having min(d)<=4), y as(select distinct x.uid from x join rebuy b on b.uid=x.uid where b.d between f and f+30) select count(*),count(y.uid),round(count(y.uid)/count(*),4) from x left join y using(uid)"
+  },
+  {
+    "id": "S30",
+    "title": "阅读时长加权",
+    "prompt": "notes · 小红书专项原创模拟。每篇笔记一行，kind 为作者类型，views 为曝光数，seconds 为总阅读秒数。输出作者类型、去重作者数（含零曝光）、每次曝光平均阅读秒数。总曝光为零时均值留空。 比例或均值如有，保留四位小数。",
+    "sql": "select kind,count(distinct author),round(sum(seconds)/nullif(sum(views),0),4) from notes group by kind",
+    "alternative": "with x as(select kind,author,sum(seconds) s,sum(views) v from notes group by kind,author) select kind,count(*),round(sum(s)/nullif(sum(v),0),4) from x group by kind",
+    "expected": [
+      [
+        "新",
+        2,
+        8.6364
+      ],
+      [
+        "老",
+        2,
+        13.5
+      ]
+    ],
+    "wrong": "select kind,count( author),round(sum(seconds)/nullif(sum(views),0),4) from notes group by kind"
+  },
+  {
+    "id": "S31",
+    "title": "高峰运力缺口",
+    "prompt": "rides · 滴滴专项原创模拟。按区域 zone 汇总 17、18、19 三个小时（h）的叫单数 requested 和应答数 accepted。只输出有叫单且总应答率严格低于 70% 的区域、未应答单量。 比例或均值如有，保留四位小数。",
+    "sql": "select zone,sum(requested-accepted) from rides where h between 17 and 19 group by zone having sum(accepted)<0.7*sum(requested)",
+    "alternative": "with x as(select zone,sum(requested) r,sum(accepted) a from rides where h>=17 and h<20 group by zone) select zone,r-a from x where r>0 and a/r<0.7",
+    "expected": [
+      [
+        "西",
+        7
+      ]
+    ],
+    "wrong": "select zone,sum(requested-accepted) from rides where h between 17 and 20 group by zone having sum(accepted)<0.7*sum(requested)"
+  }
+]
