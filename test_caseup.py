@@ -33,6 +33,15 @@ class Acceptance(unittest.TestCase):
             self.assertIn('留存',r['skills'])
             self.assertNotIn('实验',r['skills'])
             self.assertNotIn('问了三道',str(r))
+    def test_v5_fixture_variation(self):
+        # A literal copy of the displayed result must fail the second fixture.
+        with duckdb.connect(paths[0],read_only=True) as a,duckdb.connect(paths[1],read_only=True) as b:
+            for k,q in SQL.items():
+                with self.subTest(q=k):
+                    first=a.execute(q['sql']).fetchall()
+                    second=b.execute(q['sql']).fetchall()
+                    self.assertFalse(equal(first,second))
+                    self.assertTrue(equal(second,b.execute(q['alternative']).fetchall()))
     def test_v5_catalog(self):
         from collector import TARGETS
         self.assertEqual(set(TARGETS),{t['company'] for t in knowledge.tracks})

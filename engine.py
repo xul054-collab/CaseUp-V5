@@ -28,6 +28,7 @@ insert into activity values(5,2),(5,8),(5,8),(6,19),(6,24);
 insert into daily select '沪',7,d,revenue from daily where store=2;
 insert into daily values('沪',1,-1,500);
 insert into funnel values(6,0,1,3,2),(7,1,3,4,5);
+insert into shops values(0,33,false,false,250,25,2500),(1,33,false,false,360,27,2700);
 insert into shops values(0,31,false,false,0,0,0),(1,31,true,false,0,0,0),(1,32,false,false,200,10,1000);
 """
 def prepare():

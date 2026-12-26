@@ -7,3 +7,10 @@ insert into exp5 values(8,'B','web',1,1),(8,'B','web',1,1),(9,'A','web',0,0),(10
 insert into spend5 values (8,8),(9,17),(10,2);
 insert into shop5 select '上海',x,d,20,1,10 from range(5,7) t(x) cross join range(1,8) u(d);
 insert into jobs5 values(9,'DA','杭',2,4,6,9),(10,'BA','沪',6,6,7,7),(11,'DA','沪',1,null,null,null);
+-- Counterexamples for missing activity, event ties, late clicks and duplicated payments.
+insert into cohort5 values (11,'自然',3);
+insert into touch5 values (7,9,18,'view'),(8,10,11,'view'),(8,10,11,'pay'),(8,10,12,'click'),(8,10,13,'pay');
+insert into exp5 values (11,'B','ios',1,0);
+insert into spend5 values (11,9);
+insert into shop5 select '上海',7,d,25,if(d=3,1,3),if(d=3,10,30) from range(1,8) u(d);
+insert into jobs5 values (12,'BA','杭',2,3,4,null),(13,'BA','杭',1,1,2,3),(14,'DA','杭',4,null,null,null);
